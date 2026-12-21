@@ -1,81 +1,157 @@
-// 1. Tab Switching
+// 1. Tab Switching & Responsive Sidebar
 const tabBtns = document.querySelectorAll('.tab-btn');
 const tabContents = document.querySelectorAll('.tab-content');
+const sidebar = document.getElementById('sidebar');
+const backdrop = document.getElementById('sidebar-backdrop');
+
+function closeMobileSidebar() {
+  sidebar.classList.remove('mobile-open');
+  backdrop.classList.add('hidden');
+}
 
 function switchTab(tabId) {
   tabBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
   tabContents.forEach(c => c.classList.toggle('active', c.id === tabId));
-  if (tabId === 'map-tab') map.invalidateSize();
+  closeMobileSidebar();
+  if (tabId === 'map-tab') setTimeout(() => map.invalidateSize(), 100);
 }
+
 tabBtns.forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
 
-// Toggle Sidebar Collapse
-const sidebar = document.getElementById('sidebar');
 document.getElementById('toggle-sidebar').addEventListener('click', () => {
+  if (window.innerWidth <= 640) {
+    closeMobileSidebar();
+    return;
+  }
   sidebar.classList.toggle('collapsed');
   setTimeout(() => map.invalidateSize(), 260);
 });
 
-// 2. Initialize Map centered on CAR (exact bounds locked after GeoJSON loads)
+document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+  sidebar.classList.add('mobile-open');
+  backdrop.classList.remove('hidden');
+});
+
+backdrop.addEventListener('click', closeMobileSidebar);
+
+// 2. Initialize Map centered on Baguio City
+const BAGUIO_CENTER = [16.4164, 120.5931];
+const BAGUIO_FALLBACK_BOUNDS = L.latLngBounds([16.34, 120.51], [16.50, 120.68]);
+
 const map = L.map('map', {
-  minZoom: 8,
+  minZoom: 11, // allows stepping back slightly to frame the whole city
   maxZoom: 18
-}).setView([17.3, 121.0], 8);
+}).setView(BAGUIO_CENTER, 12);
 
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
   attribution: '&copy; OpenStreetMap contributors'
 }).addTo(map);
 
-// 2b. Load car.geojson for exact borders & grey-out mask
-fetch('car.geojson')
-  .then(res => res.json())
+// Helper: ensure GeoJSON ring is clockwise (for even-odd hole masking)
+function ensureClockwise(coords) {
+  let area = 0;
+  for (let i = 0, len = coords.length; i < len; i++) {
+    const [x1, y1] = coords[i];
+    const [x2, y2] = coords[(i + 1) % len];
+    area += (x2 - x1) * (y2 + y1);
+  }
+  return area < 0 ? [...coords].reverse() : coords;
+}
+
+// 2b. Load baguio.geojson for city boundary & clean grey-out mask
+fetch('baguio.geojson')
+  .then(res => {
+    if (!res.ok) throw new Error('baguio.geojson not found');
+    return res.json();
+  })
   .then(geojsonData => {
-    const carLayer = L.geoJSON(geojsonData, {
+    const baguioLayer = L.geoJSON(geojsonData, {
       style: {
         color: '#0077b6',
-        weight: 2.5,
+        weight: 1.5,
+        opacity: 0.45,
         fillOpacity: 0
       },
       interactive: false
     }).addTo(map);
 
-    const carBounds = carLayer.getBounds().pad(0.06);
-    map.fitBounds(carBounds);
-    map.setMaxBounds(carBounds);
-    map.options.maxBoundsViscosity = 1.0;
+    const bounds = baguioLayer.getBounds();
+    const viewBounds = bounds.pad(0.08);
+    const lockedBounds = bounds.pad(0.25);
 
-    const worldRing = [
+    const fittedZoom = map.getBoundsZoom(viewBounds, false);
+    const targetZoom = Math.min(18, fittedZoom + 1); // one step in from the zoomed-out view
+
+    map.setMinZoom(fittedZoom); // still allows zooming back out to that view if desired
+    map.setMaxBounds(lockedBounds);
+    map.options.maxBoundsViscosity = 1.0;
+    map.setView(bounds.getCenter(), targetZoom);
+
+    // Use Leaflet's SVG even-odd fill rule to mask outside Baguio cleanly
+    const worldOuter = [
       [90, -180],
       [90, 180],
       [-90, 180],
       [-90, -180]
     ];
-    const holes = [];
+    const rings = [worldOuter];
 
-    const features = geojsonData.type === 'FeatureCollection'
-      ? geojsonData.features
-      : [geojsonData.type === 'Feature' ? geojsonData : { geometry: geojsonData }];
+    let maskSource = geojsonData;
+    if (window.turf && geojsonData.features && geojsonData.features.length > 1) {
+      try {
+        const polys = geojsonData.features.filter(
+          f => f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon')
+        );
+        let merged = polys[0];
+        for (let i = 1; i < polys.length; i++) {
+          merged = turf.union(merged, polys[i]) || merged;
+        }
+        maskSource = merged;
+      } catch (err) {
+        maskSource = geojsonData;
+      }
+    }
+
+    const features = maskSource.type === 'FeatureCollection'
+      ? maskSource.features
+      : [maskSource.type === 'Feature' ? maskSource : { geometry: maskSource }];
 
     features.forEach(f => {
       const g = f.geometry;
       if (!g) return;
       if (g.type === 'Polygon') {
-        holes.push(g.coordinates[0].map(([lng, lat]) => [lat, lng]));
+        const ring = ensureClockwise(g.coordinates[0]).map(([lng, lat]) => [lat, lng]);
+        rings.push(ring);
       } else if (g.type === 'MultiPolygon') {
         g.coordinates.forEach(poly => {
-          holes.push(poly[0].map(([lng, lat]) => [lat, lng]));
+          const ring = ensureClockwise(poly[0]).map(([lng, lat]) => [lat, lng]);
+          rings.push(ring);
         });
       }
     });
 
-    L.polygon([worldRing, ...holes], {
+    const maskLayer = L.polygon(rings, {
       color: 'transparent',
       fillColor: '#1f242d',
-      fillOpacity: 0.72,
+      fillOpacity: 0.65,
+      fillRule: 'evenodd',
       interactive: false
     }).addTo(map);
+
+    if (maskLayer.bringToBack) {
+      // Keep base tiles visible; pins stay on top via markersLayer
+    }
   })
-  .catch(err => console.error('Failed to load car.geojson:', err));
+  .catch(() => {
+    map.fitBounds(BAGUIO_FALLBACK_BOUNDS);
+    map.setMaxBounds(BAGUIO_FALLBACK_BOUNDS.pad(0.15));
+    map.options.maxBoundsViscosity = 1.0;
+  });
+
+window.addEventListener('resize', () => {
+  if (window.innerWidth > 640) closeMobileSidebar();
+  setTimeout(() => map.invalidateSize(), 150);
+});
 
 // Status Color Map
 const statusColors = {
@@ -85,24 +161,23 @@ const statusColors = {
 };
 
 // 3. Load / Save Data & Render Map + Table
-let samples = JSON.parse(localStorage.getItem('car_water_samples')) || [
+let samples = JSON.parse(localStorage.getItem('baguio_water_samples')) || [
   {
     id: 1,
-    name: 'Sample River near Baguio',
-    lat: 16.412,
-    lng: 120.593,
+    name: 'Burnham Lake',
+    lat: 16.4135,
+    lng: 120.5905,
     status: 'caution',
-    composition: 'pH: 6.4 | TDS: 320 ppm | Coliform: Present'
+    composition: 'pH: 6.6 | TDS: 240 ppm | Turbidity: 9 NTU'
   }
 ];
 
 const markersLayer = L.layerGroup().addTo(map);
 
 function renderAll() {
-  localStorage.setItem('car_water_samples', JSON.stringify(samples));
+  localStorage.setItem('baguio_water_samples', JSON.stringify(samples));
   markersLayer.clearLayers();
 
-  // Render Map Pins
   samples.forEach(s => {
     const color = statusColors[s.status] || '#6c757d';
     const marker = L.circleMarker([s.lat, s.lng], {
@@ -124,7 +199,6 @@ function renderAll() {
     });
   });
 
-  // Update Summary Stat Cards
   document.getElementById('stat-total').textContent = samples.length;
   document.getElementById('stat-safe').textContent = samples.filter(s => s.status === 'safe').length;
   document.getElementById('stat-caution').textContent = samples.filter(s => s.status === 'caution').length;
@@ -184,12 +258,11 @@ function openModal(lat = '', lng = '') {
   form.reset();
   document.getElementById('edit-id').value = '';
   document.getElementById('modal-title').textContent = 'Add Water Sample';
-  document.getElementById('modal-subtitle').textContent = 'Pin a new sample location on the CAR map.';
+  document.getElementById('modal-subtitle').textContent = 'Pin a new sample location on the Baguio City map.';
   document.getElementById('modal-submit-btn').textContent = 'Save Pin';
   modalIcon.classList.remove('edit-mode');
   modalIcon.innerHTML = '<i class="bx bx-droplet"></i>';
   modalDeleteBtn.classList.add('hidden');
-
   document.querySelector('input[name="status-choice"][value="safe"]').checked = true;
 
   if (lat !== '' && lng !== '') {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CAR Water Quality Monitor</title>
+  <title>Baguio Water Quality Monitor</title>
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -13,14 +13,17 @@
 </head>
 <body>
   <div class="app-layout">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
     <!-- COLLAPSIBLE LEFT SIDEBAR -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-top">
         <div class="brand">
           <i class="bx bxs-droplet-half logo-icon"></i>
-          <span class="nav-text">CAR Water</span>
+          <span class="nav-text">Baguio Water</span>
         </div>
-        <button id="toggle-sidebar" title="Toggle Sidebar">
+        <button id="toggle-sidebar" title="Toggle Sidebar" aria-label="Toggle Sidebar">
           <i class="bx bx-menu"></i>
         </button>
       </div>
@@ -39,9 +42,17 @@
 
     <!-- MAIN CONTENT -->
     <main class="main-content">
+      <!-- Mobile Top Bar (visible on tablet/phone) -->
+      <header class="mobile-topbar">
+        <button id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open Navigation">
+          <i class="bx bx-menu"></i>
+        </button>
+        <span class="mobile-title">Baguio Water Quality Monitor</span>
+      </header>
+
       <!-- TAB 1: MAP -->
       <section id="map-tab" class="tab-content active">
-        <p class="hint">Click anywhere on the CAR map to pin a new water sample. Hover over a pin to inspect, or click it to edit.</p>
+        <p class="hint">Click anywhere inside Baguio City to pin a sample. Hover to inspect, or click a pin to edit.</p>
         <div id="map"></div>
         <div class="legend">
           <span><i style="background:#0077b6"></i> Safe / Potable</span>
@@ -55,7 +66,7 @@
         <div class="tab-header">
           <div>
             <h2>Compiled Water Samples</h2>
-            <p class="subtitle">Recorded water quality tests across the Cordillera Administrative Region.</p>
+            <p class="subtitle">Recorded water quality tests across Baguio City.</p>
           </div>
           <button class="btn-primary" onclick="openModal()">
             <i class="bx bx-plus"></i> Add Sample
@@ -124,7 +135,7 @@
             </div>
             <div>
               <h3 id="modal-title">Add Water Sample</h3>
-              <p class="modal-subtitle" id="modal-subtitle">Pin a new sample location on the CAR map.</p>
+              <p class="modal-subtitle" id="modal-subtitle">Pin a new sample location on the Baguio City map.</p>
             </div>
           </div>
           <button type="button" class="modal-close" onclick="closeModal()">
@@ -137,17 +148,17 @@
 
           <div class="form-group">
             <label for="name">Water Body Name</label>
-            <input type="text" id="name" required placeholder="e.g., Balili River, Ambuklao Dam..." />
+            <input type="text" id="name" required placeholder="e.g., Burnham Lake, Balili River..." />
           </div>
 
           <div class="row">
             <div class="form-group">
               <label for="lat">Latitude</label>
-              <input type="number" step="any" id="lat" required placeholder="16.4023" class="mono-input" />
+              <input type="number" step="any" id="lat" required placeholder="16.4164" class="mono-input" />
             </div>
             <div class="form-group">
               <label for="lng">Longitude</label>
-              <input type="number" step="any" id="lng" required placeholder="120.5960" class="mono-input" />
+              <input type="number" step="any" id="lng" required placeholder="120.5931" class="mono-input" />
             </div>
           </div>
 
@@ -190,6 +201,7 @@
 
   <!-- Leaflet JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
