@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CAR Water Quality Monitor</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Boxicons (Free Icons CDN) -->
+  <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <!-- COLLAPSIBLE LEFT SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <div class="brand">
+          <i class="bx bxs-droplet-half logo-icon"></i>
+          <span class="nav-text">CAR Water</span>
+        </div>
+        <button id="toggle-sidebar" title="Toggle Sidebar">
+          <i class="bx bx-menu"></i>
+        </button>
+      </div>
+
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="map-tab" data-tooltip="Interactive Map">
+          <i class="bx bx-map-alt"></i>
+          <span class="nav-text">Interactive Map</span>
+        </button>
+        <button class="tab-btn" data-tab="data-tab" data-tooltip="Data Compilation">
+          <i class="bx bx-table"></i>
+          <span class="nav-text">Data Compilation</span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+      <!-- TAB 1: MAP -->
+      <section id="map-tab" class="tab-content active">
+        <p class="hint">Click anywhere on the CAR map to pin a new water sample. Hover over a pin to inspect, or click it to edit.</p>
+        <div id="map"></div>
+        <div class="legend">
+          <span><i style="background:#0077b6"></i> Safe / Potable</span>
+          <span><i style="background:#f4a261"></i> Caution / Needs Treatment</span>
+          <span><i style="background:#e63946"></i> Unsafe / Dangerous</span>
+        </div>
+      </section>
+
+      <!-- TAB 2: DATA TABLE -->
+      <section id="data-tab" class="tab-content">
+        <div class="tab-header">
+          <div>
+            <h2>Compiled Water Samples</h2>
+            <p class="subtitle">Recorded water quality tests across the Cordillera Administrative Region.</p>
+          </div>
+          <button class="btn-primary" onclick="openModal()">
+            <i class="bx bx-plus"></i> Add Sample
+          </button>
+        </div>
+
+        <!-- Summary Cards -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Total Samples</span>
+            <span class="stat-value" id="stat-total">0</span>
+          </div>
+          <div class="stat-card safe">
+            <span class="stat-label">Safe / Potable</span>
+            <span class="stat-value" id="stat-safe">0</span>
+          </div>
+          <div class="stat-card caution">
+            <span class="stat-label">Caution</span>
+            <span class="stat-value" id="stat-caution">0</span>
+          </div>
+          <div class="stat-card unsafe">
+            <span class="stat-label">Unsafe</span>
+            <span class="stat-value" id="stat-unsafe">0</span>
+          </div>
+        </div>
+
+        <!-- Search & Filter Bar -->
+        <div class="table-controls">
+          <div class="search-box">
+            <i class="bx bx-search"></i>
+            <input type="text" id="search-input" placeholder="Search water body or lab findings..." oninput="renderTable()" />
+          </div>
+          <select id="status-filter" onchange="renderTable()">
+            <option value="all">All Statuses</option>
+            <option value="safe">Safe / Potable</option>
+            <option value="caution">Caution</option>
+            <option value="unsafe">Unsafe</option>
+          </select>
+        </div>
+
+        <!-- Styled Table Card -->
+        <div class="table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Location</th>
+                <th>Coordinates</th>
+                <th>Status</th>
+                <th>Lab Findings</th>
+                <th style="width: 60px;"></th>
+              </tr>
+            </thead>
+            <tbody id="sample-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- FROSTED ADD / EDIT MODAL -->
+    <div id="sample-modal" class="modal-overlay hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div class="modal-title-wrap">
+            <div class="modal-icon" id="modal-icon">
+              <i class="bx bx-droplet"></i>
+            </div>
+            <div>
+              <h3 id="modal-title">Add Water Sample</h3>
+              <p class="modal-subtitle" id="modal-subtitle">Pin a new sample location on the CAR map.</p>
+            </div>
+          </div>
+          <button type="button" class="modal-close" onclick="closeModal()">
+            <i class="bx bx-x"></i>
+          </button>
+        </div>
+
+        <form id="sample-form">
+          <input type="hidden" id="edit-id" />
+
+          <div class="form-group">
+            <label for="name">Water Body Name</label>
+            <input type="text" id="name" required placeholder="e.g., Balili River, Ambuklao Dam..." />
+          </div>
+
+          <div class="row">
+            <div class="form-group">
+              <label for="lat">Latitude</label>
+              <input type="number" step="any" id="lat" required placeholder="16.4023" class="mono-input" />
+            </div>
+            <div class="form-group">
+              <label for="lng">Longitude</label>
+              <input type="number" step="any" id="lng" required placeholder="120.5960" class="mono-input" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Potability / Quality Status</label>
+            <div class="status-pills">
+              <label class="status-pill safe">
+                <input type="radio" name="status-choice" value="safe" checked />
+                <span><i class="bx bx-check-circle"></i> Safe</span>
+              </label>
+              <label class="status-pill caution">
+                <input type="radio" name="status-choice" value="caution" />
+                <span><i class="bx bx-error"></i> Caution</span>
+              </label>
+              <label class="status-pill unsafe">
+                <input type="radio" name="status-choice" value="unsafe" />
+                <span><i class="bx bx-x-circle"></i> Unsafe</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="composition">Chemical Composition & Lab Findings</label>
+            <textarea id="composition" rows="3" required placeholder="e.g., pH: 7.2 | TDS: 180 ppm | Turbidity: 2 NTU"></textarea>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn-danger-ghost hidden" id="modal-delete-btn" onclick="deleteFromModal()">
+              <i class="bx bx-trash"></i> Delete
+            </button>
+            <div class="right-actions">
+              <button type="button" class="btn-secondary" onclick="closeModal()">Cancel</button>
+              <button type="submit" class="btn-primary" id="modal-submit-btn">Save Pin</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
