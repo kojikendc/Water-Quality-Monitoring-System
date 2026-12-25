@@ -97,7 +97,7 @@
         <div class="table-controls">
           <div class="search-box">
             <i class="bx bx-search"></i>
-            <input type="text" id="search-input" placeholder="Search water body or lab findings..." oninput="renderTable()" />
+            <input type="text" id="search-input" placeholder="Search spring/site, barangay, or notes..." oninput="renderTable()" />
           </div>
           <select id="status-filter" onchange="renderTable()">
             <option value="all">All Statuses</option>
@@ -112,11 +112,14 @@
           <table>
             <thead>
               <tr>
-                <th>Location</th>
-                <th>Coordinates</th>
-                <th>Status</th>
-                <th>Lab Findings</th>
-                <th style="width: 60px;"></th>
+                <th scope="col" class="sortable" data-sort="name" aria-sort="none"><button type="button" class="sort-btn" data-sort="name"><span>Site / Spring Name</span><i class="bx bx-sort sort-icon" aria-hidden="true"></i></button></th>
+                <th scope="col" class="sortable" data-sort="barangay" aria-sort="none"><button type="button" class="sort-btn" data-sort="barangay"><span>Barangay</span><i class="bx bx-sort sort-icon" aria-hidden="true"></i></button></th>
+                <th scope="col" class="sortable" data-sort="ph" aria-sort="none"><button type="button" class="sort-btn" data-sort="ph"><span>pH</span><i class="bx bx-sort sort-icon" aria-hidden="true"></i></button></th>
+                <th scope="col" class="sortable" data-sort="tds" aria-sort="none"><button type="button" class="sort-btn" data-sort="tds"><span>TDS (mg/L)</span><i class="bx bx-sort sort-icon" aria-hidden="true"></i></button></th>
+                <th scope="col" class="sortable" data-sort="turbidity" aria-sort="none"><button type="button" class="sort-btn" data-sort="turbidity"><span>Turbidity (NTU)</span><i class="bx bx-sort sort-icon" aria-hidden="true"></i></button></th>
+                <th scope="col" class="sortable" data-sort="status" aria-sort="none"><button type="button" class="sort-btn" data-sort="status"><span>Status</span><i class="bx bx-sort sort-icon" aria-hidden="true"></i></button></th>
+                <th scope="col" class="sortable" data-sort="sampledAt" aria-sort="none"><button type="button" class="sort-btn" data-sort="sampledAt"><span>Date Tested</span><i class="bx bx-sort sort-icon" aria-hidden="true"></i></button></th>
+                <th scope="col" style="width: 56px;"></th>
               </tr>
             </thead>
             <tbody id="sample-table-body"></tbody>
@@ -143,12 +146,23 @@
           </button>
         </div>
 
-        <form id="sample-form">
+        <form id="sample-form" novalidate>
           <input type="hidden" id="edit-id" />
 
           <div class="form-group">
-            <label for="name">Water Body Name</label>
-            <input type="text" id="name" required placeholder="e.g., Burnham Lake, Balili River..." />
+            <label for="name">Spring / Site Name</label>
+            <input type="text" id="name" required placeholder="e.g., Burnham Spring, Camp 7 Spring, Balili River..." />
+          </div>
+
+          <div class="row">
+            <div class="form-group">
+              <label for="barangay">Barangay</label>
+              <input type="text" id="barangay" readonly placeholder="Auto-detected" class="readonly-input" />
+            </div>
+            <div class="form-group">
+              <label for="sampled-at">Date Tested</label>
+              <input type="date" id="sampled-at" />
+            </div>
           </div>
 
           <div class="row">
@@ -161,28 +175,47 @@
               <input type="number" step="any" id="lng" required placeholder="120.5931" class="mono-input" />
             </div>
           </div>
+          <div id="coords-hint" class="coords-hint hidden" role="status" aria-live="polite">
+            <i class="bx bx-error-circle" aria-hidden="true"></i>
+            <span>Outside Baguio City — enter coordinates inside Baguio or click the map.</span>
+          </div>
 
-          <div class="form-group">
-            <label>Potability / Quality Status</label>
-            <div class="status-pills">
-              <label class="status-pill safe">
-                <input type="radio" name="status-choice" value="safe" checked />
-                <span><i class="bx bx-check-circle"></i> Safe</span>
-              </label>
-              <label class="status-pill caution">
-                <input type="radio" name="status-choice" value="caution" />
-                <span><i class="bx bx-error"></i> Caution</span>
-              </label>
-              <label class="status-pill unsafe">
-                <input type="radio" name="status-choice" value="unsafe" />
-                <span><i class="bx bx-x-circle"></i> Unsafe</span>
-              </label>
+          <div class="row params-row">
+            <div class="form-group">
+              <label for="ph">pH (0–14)</label>
+              <input type="number" step="any" min="0" max="14" id="ph" required placeholder="e.g., 7.25" class="mono-input" />
+            </div>
+            <div class="form-group">
+              <label for="tds">TDS (mg/L)</label>
+              <input type="number" step="any" min="0" id="tds" required placeholder="e.g., 180" class="mono-input" />
+            </div>
+            <div class="form-group">
+              <label for="turbidity">Turbidity (NTU)</label>
+              <input type="number" step="any" min="0" id="turbidity" required placeholder="e.g., 1.8" class="mono-input" />
             </div>
           </div>
 
           <div class="form-group">
-            <label for="composition">Chemical Composition & Lab Findings</label>
-            <textarea id="composition" rows="3" required placeholder="e.g., pH: 7.2 | TDS: 180 ppm | Turbidity: 2 NTU"></textarea>
+            <label>Auto-Computed Status (PNSDW 2017)</label>
+            <div id="auto-status-box" class="auto-status-box pending" aria-live="polite">
+              <div class="auto-status-top">
+                <span id="auto-status-badge" class="badge pending">
+                  <i class="bx bx-info-circle"></i> Pending
+                </span>
+                <span id="auto-status-override" class="override-pill hidden"></span>
+              </div>
+              <p id="auto-status-reason" class="auto-status-reason">Enter pH, TDS, and Turbidity to compute PNSDW 2017 status.</p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="notes">Notes & Field Observations</label>
+            <textarea id="notes" rows="2" placeholder="Optional field notes (e.g., clear spring flow after rain)..."></textarea>
+          </div>
+
+          <div id="form-validation-error" class="form-error hidden" role="alert">
+            <i class="bx bx-error-circle" aria-hidden="true"></i>
+            <span id="form-validation-error-text"></span>
           </div>
 
           <div class="modal-actions">
@@ -197,6 +230,8 @@
         </form>
       </div>
     </div>
+
+    <div id="map-toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
   <!-- Leaflet JS -->
